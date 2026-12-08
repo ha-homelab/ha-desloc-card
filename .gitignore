@@ -16,3 +16,5 @@ release-assets/
 .release-plan.json
 release-inputs-*.json
 A*S.md
+
+AGENTS.md
