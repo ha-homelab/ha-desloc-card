@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { DeslocLockCard, input, window } from './dom.mjs';
+import { DeslocLockCard, LOCALES, MESSAGES, input, window } from './dom.mjs';
 
 const card = new DeslocLockCard();
 
@@ -7,6 +7,7 @@ export async function fuzz(data) {
   const sample = input(data);
   if (!sample) return;
   const { flags, text, state } = sample;
+  const { code: language } = LOCALES[flags % LOCALES.length];
   const service = ['lock', 'unlock', text][flags % 3];
   const confirmation = Boolean(flags & 4);
   const busy = Boolean(flags & 8);
@@ -16,9 +17,15 @@ export async function fuzz(data) {
   card.hass = undefined;
   card._error = '';
   card.setConfig({ entity: 'lock.synthetic', name: text });
-  window.confirm = () => { prompts += 1; return confirmation; };
+  window.confirm = message => {
+    prompts += 1;
+    assert.equal(message, MESSAGES[language]['confirm.unlock'].replace('{name}', () => text || 'lock.synthetic'));
+    return confirmation;
+  };
   card._busy = busy;
+  card._pendingService = busy ? 'unlock' : undefined;
   card.hass = {
+    locale: { language },
     states: { 'lock.synthetic': { state, attributes: {} } },
     callService: async (...args) => {
       calls.push(args);
@@ -28,6 +35,8 @@ export async function fuzz(data) {
   const effectiveState = state || 'unavailable';
   const mayLock = !['locked', 'unavailable', 'locking', 'unlocking'].includes(effectiveState);
   const mayUnlock = effectiveState === 'locked';
+  assert.equal(card.shadowRoot.querySelectorAll('.actions button').length, 1);
+  assert.equal(card.shadowRoot.querySelector('.action').disabled, busy || (!mayLock && !mayUnlock));
   const permitted = !busy && ((service === 'lock' && mayLock) || (service === 'unlock' && mayUnlock && confirmation));
   await card._command(service);
   assert.equal(calls.length, permitted ? 1 : 0);
