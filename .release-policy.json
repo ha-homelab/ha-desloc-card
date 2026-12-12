@@ -71,5 +71,8 @@
       "codeql.yml",
       "hacs.yml"
     ]
+  },
+  "release_concurrency": {
+    "queue": "single"
   }
 }
