@@ -47,16 +47,18 @@ def declared_paths(root: Path) -> list[tuple[str, str]]:
     for item in versioning.get("files", []):
         name = item.get("path")
         require(isinstance(name, str), f"Bad declared path: {name}")
-        seen.setdefault(name, placeholder(item))
+        seen.setdefault(name, placeholder(name, item))
     require(seen, "No version-carrying files are declared")
     return list(seen.items())
 
 
-def placeholder(item: dict[str, object]) -> str:
+def placeholder(name: str, item: dict[str, object]) -> str:
     """Pick the placeholder that the file's own ecosystem cannot publish."""
     if item.get("format") == "pbxproj" or item.get("value") in {"build", "apple-build"}:
         return NUMERIC_PLACEHOLDER
-    if item.get("format") in {"json", "npm-lock"}:
+    if item.get("format") in {"json", "npm-lock", "cargo-lock"}:
+        return SEMVER_PLACEHOLDER
+    if name.endswith("Cargo.toml"):
         return SEMVER_PLACEHOLDER
     return PEP440_PLACEHOLDER
 
@@ -147,23 +149,23 @@ def _npm_version(path: Path) -> tuple[str, bool]:
 
 
 def _oci_label(path: Path, tag: str) -> str:
+    """Read the version label from any config document inside the archive."""
     with tarfile.open(path) as archive:
-        members = {m.name: m for m in archive.getmembers()}
-        manifest_name = next(
-            name for name in (*members, "index.json") if name in members
-            and name.endswith((".json", "index.json"))
-        )
-        index = json.loads(archive.extractfile(members[manifest_name]).read())
-        digests = [
-            entry.get("digest", "") for entry in index.get("manifests", [])
-        ] + [index.get("config", {}).get("digest", "")]
-        blobs = [d.split(":", 1)[1] for d in digests if d]
-        for name, member in members.items():
-            if any(name.endswith(blob) for blob in blobs):
-                document = json.loads(archive.extractfile(member).read())
-                label = (document.get("config") or {}).get("Labels") or {}
-                if OCI_LABEL in label:
-                    return str(label[OCI_LABEL])
+        for member in archive.getmembers():
+            if not member.isfile() or member.size > 8_000_000:
+                continue
+            if not member.name.endswith((".json", ".jsonl")) and "blobs/" not in member.name:
+                continue
+            handle = archive.extractfile(member)
+            if handle is None:
+                continue
+            try:
+                document = json.loads(handle.read())
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                continue
+            labels = (document.get("config") or {}).get("Labels") if isinstance(document, dict) else None
+            if isinstance(labels, dict) and OCI_LABEL in labels:
+                return str(labels[OCI_LABEL])
     raise VersionStateError(f"{path.name}: no {OCI_LABEL} label found for {tag}")
 
 
