@@ -31,7 +31,7 @@ class VersionStateGateTests(unittest.TestCase):
             self.assertIn(placeholder, (ROOT / path).read_text(), path)
 
     def test_a_hand_edited_manifest_fails_and_names_the_rule(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with tempfile.TemporaryDirectory(dir=ROOT) as temporary:
             tree = Path(temporary)
             (tree / "scripts").mkdir()
             for item in (ROOT / "scripts").iterdir():
@@ -62,7 +62,7 @@ class VersionStateGateTests(unittest.TestCase):
             self.assertIn(placeholder, result.stderr)
 
     def test_guard_refuses_a_placeholder_artifact(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with tempfile.TemporaryDirectory(dir=ROOT) as temporary:
             artifact = Path(temporary) / "demo-0.0.0+state-py3-none-any.whl"
             with zipfile.ZipFile(artifact, "w") as archive:
                 archive.writestr(
@@ -74,7 +74,7 @@ class VersionStateGateTests(unittest.TestCase):
             self.assertIn("placeholder", result.stderr)
 
     def test_guard_accepts_a_channel_artifact(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with tempfile.TemporaryDirectory(dir=ROOT) as temporary:
             artifact = Path(temporary) / "demo-0.2.23b3-py3-none-any.whl"
             with zipfile.ZipFile(artifact, "w") as archive:
                 archive.writestr(
